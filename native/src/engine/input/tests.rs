@@ -2077,6 +2077,40 @@ assert(string.find(Joined, "Gamepad1 ButtonA Begin 0, 0, 1 0, 0, 1; Gamepad1 But
     );
 }
 
+/// A bound key's LastInputTypeChanged comes after the binding's handler and before UserInputService.InputBegan, as in 0.747
+/// clients: a sinking ButtonX's "CAS Begin, LastInputType Gamepad1, InputBegan" (r-interface play's Input/gamepad, two takes) and a
+/// passing F's "KF:Begin, LastInputType Keyboard, ..., UIS.InputBegan" (E10 extra).
+#[test]
+fn a_bound_keys_last_input_type_comes_after_its_handler() {
+    let (lua, engine) = start(800.0, 600.0);
+    run(
+        &lua,
+        &engine,
+        r##"
+local UIS = game:GetService("UserInputService")
+local CAS = game:GetService("ContextActionService")
+local Log = {}
+CAS:BindActionAtPriority("Act", function(_, State, Input)
+	table.insert(Log, `CAS {State.Name} {Input.KeyCode.Name}`)
+	return if Input.KeyCode == Enum.KeyCode.ButtonX then Enum.ContextActionResult.Sink else Enum.ContextActionResult.Pass
+end, false, 3000, Enum.KeyCode.ButtonX, Enum.KeyCode.F)
+UIS.LastInputTypeChanged:Connect(function(Type) table.insert(Log, "last " .. Type.Name) end)
+UIS.InputBegan:Connect(function(Input, Processed) table.insert(Log, `began {Input.KeyCode.Name} {Processed}`) end)
+Dispatch({ type = "move", x = 300, y = 200 })
+TakeInput()
+Flush()
+table.clear(Log)
+Dispatch({ type = "key", key = "ButtonX", down = true })
+TakeInput()
+Flush()
+Dispatch({ type = "key", key = "F", down = true })
+Flush()
+local Joined = table.concat(Log, "; ")
+assert(Joined == "CAS Begin ButtonX; last Gamepad1; began ButtonX true; CAS Begin F; last Keyboard; began F false", Joined)
+"##,
+    );
+}
+
 /// Gamepad navigation as a 0.747 client moves the selection (a keyboard-and-mouse client with a gamepad connected
 /// by VirtualInputManager; notes/interaction.md "Gamepad selection"): the D-pad, arrow keys and WASD walk a 3 x 3
 /// grid of buttons, a press with nothing beyond stays, SelectionLost / SelectionGained carry the direction,
@@ -8789,10 +8823,11 @@ end
 /// Button1Down) before its own legacy and UserInputService events, which a taken click makes processed; the tool the last that came
 /// into the character; BindActivate's lists of keys; a pad's bound button. Left out: a client-made tool put into a client-made
 /// model that is no character, which a client does not equip and the engine does outside a loopback run (r-engine backlog
-/// CLIENT-RUN-NPC-EQUIP), and extra.luau's LastInputTypeChanged (a client ran a key's after its handlers, the engine before them,
-/// and a VirtualInputManager move between two keys changed nothing: r-interface backlog KEY-LAST-INPUT-TYPE), and a script's Deactivate
-/// and Activate while a bound key is held with no tool to activate (four events in the client, two here: r-engine backlog
-/// TOOL-ACTIVATE-HELD).
+/// CLIENT-RUN-NPC-EQUIP), and extra.luau's LastInputTypeChanged (a client ran a bound key's after the handlers of MouseButton1's
+/// bindings too, r-interface between the key's and those, as the engine runs the queued change before MouseButton1's handlers;
+/// and a VirtualInputManager move between two keys changed nothing: r-interface backlog KEY-LAST-INPUT-TYPE), and a script's
+/// Deactivate and Activate while a bound key is held with no tool to activate (four events in the client, two here: r-engine
+/// backlog TOOL-ACTIVATE-HELD).
 #[test]
 fn bound_keys_and_the_mouse_activate_the_tool_as_in_a_client() {
     let none: (&[&str], &[&str]) = (&[], &[]);
