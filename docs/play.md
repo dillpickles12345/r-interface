@@ -52,7 +52,9 @@ r-interface play --project <dir> --place <name>      # a project's place (r-inte
   always do. `R_INTERFACE_PLAY_FIXED_SERVER=0` steps the server with every frame.
 - **Input** goes through r-interface's input layer, the rules measured against Studio and a 0.747 client
   ([interaction.md](interaction.md)):
-  - keys and text (the modifier keys as the left ones: a window can't tell the sides apart);
+  - keys and text (the modifier keys as the left ones: a window can't tell the sides apart). A key press no GUI object
+    took, and its release, reach the shown ProximityPrompts (the engine's `services::proximity_prompts`): a prompt shows
+    near the character and its key triggers it on the client, as a 0.747 client does;
   - mouse buttons, the wheel and movement; while `UserInputService.MouseBehavior` is `LockCenter` or
     `LockCurrentPosition` the window locks and hides the cursor and the client gets the mouse's movement;
     `MouseIconEnabled` false hides it (it reads true until a script turns it off, as on a client). While the Developer

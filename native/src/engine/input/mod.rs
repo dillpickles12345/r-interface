@@ -2590,6 +2590,13 @@ fn key(cx: &Cx, event: &Json) -> LuaResult<()> {
         }
         cx.i.key_receivers.borrow_mut().insert(code, receivers);
         cx.flush_states();
+        // A key the GUI left holds a shown ProximityPrompt it is the key of (the engine's services::proximity_prompts; a 0.747
+        // client's PromptTriggered on E: the play scenario "World input/proximity prompt"). Whether that makes the key
+        // processed, and where it falls against the bindings and UserInputService's events, is not measured: the bindings and
+        // the game still get it, so the answer is not used
+        if !used {
+            services::proximity_prompts::deliver(cx.engine, object);
+        }
         // What the GUI left goes to the bindings, which may sink it, then presses MouseButton1 for each of BindActivate's keys it
         // is (measured, E10)
         let sunk = !used && (context_actions::deliver(cx, object)? || (!chrome && bound_click(cx, object, true, input_type != "Keyboard")?));
@@ -2615,6 +2622,8 @@ fn key(cx: &Cx, event: &Json) -> LuaResult<()> {
         } else {
             cx.set_input(object, "End", position, Some(vector3(0.0, 0.0, 0.0)));
         }
+        // (the release of a key that holds a ProximityPrompt lets go of it, whoever takes the release)
+        services::proximity_prompts::deliver(cx.engine, object);
         let pressed = if activation_key { cx.i.key_pressed.get() } else { None };
         // The GUI's releases (measured, U01): a focused TextBox's keyboard keys (one pressed before the focus too), the
         // selected button's activation, the navigation keys with a selection; a key released after the focus ended goes on

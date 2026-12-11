@@ -1086,6 +1086,61 @@ assert(Joined == "began Space,jump pressed true,jump released false,began MouseB
     );
 }
 
+/// A shown ProximityPrompt's key triggers it (r-interface's play scenario "World input/proximity prompt", a 0.747 client: PromptShown, then
+/// PromptTriggered on E): the key's press and release reach the engine's prompts, and a focused TextBox keeps them
+#[test]
+fn a_key_triggers_the_shown_proximity_prompt() {
+    let (lua, engine) = start_with(800.0, 600.0, "play", None);
+    run(
+        &lua,
+        &engine,
+        r#"
+_G.Log = {}
+local Service = game:GetService("ProximityPromptService")
+for _, Event in { "PromptShown", "PromptTriggered", "PromptTriggerEnded" } do
+	Service[Event]:Connect(function(Prompt) table.insert(_G.Log, Event .. " " .. Prompt.Parent.Name) end)
+end
+local Character = Instance.new("Model")
+local Root = Instance.new("Part")
+Root.Name = "HumanoidRootPart"
+Root.Anchored = true
+Root.Parent = Character
+Character.PrimaryPart = Root
+Character.Parent = workspace
+game:GetService("Players").LocalPlayer.Character = Character
+local Part = Instance.new("Part")
+Part.Name = "Prompt"
+Part.Anchored = true
+Part.Position = Vector3.new(0, 0, -6)
+Part.Parent = workspace
+Instance.new("ProximityPrompt", Part).RequiresLineOfSight = false
+"#,
+    );
+    scheduler::run_until(&lua, &engine, 0.1).unwrap();
+    run(
+        &lua,
+        &engine,
+        r#"
+Dispatch({ type = "key", key = "E", down = true })
+Dispatch({ type = "key", key = "E", down = false })
+Flush()
+local Gui = Instance.new("ScreenGui")
+local Box = Instance.new("TextBox")
+Box.Size = UDim2.fromOffset(200, 40)
+Box.Parent = Gui
+Gui.Parent = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+UpdateAll()
+Box:CaptureFocus()
+Flush()
+Dispatch({ type = "key", key = "E", down = true })
+Dispatch({ type = "key", key = "E", down = false })
+Flush()
+local Joined = table.concat(_G.Log, ",")
+assert(Joined == "PromptShown Prompt,PromptTriggered Prompt,PromptTriggerEnded Prompt", Joined)
+"#,
+    );
+}
+
 /// ContextActionService:SetTitle / SetPosition / SetImage / SetDescription / GetBoundActionInfo /
 /// GetAllBoundActionInfo, measured in a playing client (Studio 0.747.0.7471481, desktop / touch /
 /// gamepad): no unemulated diagnostics, exact argument errors and info table shape.
