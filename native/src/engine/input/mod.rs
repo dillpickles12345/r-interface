@@ -924,8 +924,9 @@ impl Cx<'_> {
     }
 
     /// A keyboard key came in. Measured (U14, 0.747 clients, VirtualInputManager input): UserInputService.PreferredInput
-    /// turns KeyboardAndMouse at the first key (its changed signal right after LastInputTypeChanged, before the key's other
-    /// events; on a touch device the core script's touch buttons hide with it) and stays so: later touches leave it (a
+    /// turns KeyboardAndMouse at the first key (its changed signal right after LastInputTypeChanged; r-interface fires both where
+    /// key() says, measured only against the bindings' handlers and UserInputService's event; on a touch device the core
+    /// script's touch buttons hide with it) and stays so: later touches leave it (a
     /// touch-and-keyboard client's touch before any key turned it Touch, none after; a desktop client's never), as do mouse
     /// buttons, the wheel, text input and a pad's buttons. A pad's connection turns it Gamepad (r-interface connects none mid-run).
     fn keyboard_used(&self) -> LuaResult<()> {
@@ -2517,11 +2518,7 @@ fn key(cx: &Cx, event: &Json) -> LuaResult<()> {
     cx.set(object, n.KeyCode, Value::EnumItem(code));
     let mouse = cx.i.mouse.get();
     let position = vector3(mouse.x, mouse.y - cx.inset(), 0.0);
-    // The key's type becomes the last input (a keyboard's turns PreferredInput too) after its bindings' handlers, before the
-    // tool, the legacy Mouse and UserInputService's event (measured, 0.747 clients: a sinking ButtonX's "CAS Begin,
-    // LastInputType Gamepad1, UIS InputBegan" in r-interface play's Input/gamepad, two takes; a bound F's "KF:Begin, MB:Begin,
-    // LastInputType Keyboard, A.Activated, ..., UIS.InputBegan" in E10 extra, where it follows the handlers of MouseButton1's
-    // bindings that BindActivate's press reaches too: here the engine runs it before those, r-interface backlog KEY-LAST-INPUT-TYPE)
+    // The key's type becomes the last input (a keyboard's turns PreferredInput too)
     let last_input = || -> LuaResult<()> {
         cx.set_last_input_type(input_type);
         if input_type == "Keyboard" {
@@ -2542,6 +2539,28 @@ fn key(cx: &Cx, event: &Json) -> LuaResult<()> {
     let center = |id: InstanceId| {
         cx.record(id, |r| (r.x + r.w / 2.0, r.y + r.h / 2.0)).unwrap_or((mouse.x, mouse.y))
     };
+    // When to change the last input: a key the GUI has no part in changes it after its bindings' handlers, before the tool,
+    // the legacy Mouse and UserInputService's event (measured, 0.747 clients: a sinking ButtonX's "CAS PlayAct Begin ButtonX;
+    // UIS LastInputType Gamepad1; UIS InputBegan" in r-interface play's Input/gamepad, two takes). A key the GUI gets (a focused
+    // TextBox, the selected button, a selection, ButtonSelect, objects under the mouse) and a trigger, which moves first,
+    // change it first, ahead of all of their events, as before: no recording shows where a client puts it against those. Not
+    // matched: a bound key BindActivate also presses MouseButton1 for, whose change a client fires after MouseButton1's
+    // bindings' handlers too (E10 extra: "KF:Begin, MB:Begin, LastInputType Keyboard"); the engine runs the queued change
+    // before those, so r-interface gives "KF:Begin, LastInputType Keyboard, MB:Begin" (r-interface backlog KEY-LAST-INPUT-TYPE)
+    let gui_first = typing
+        || can_activate
+        || is_trigger(&code_name)
+        || code_name == "ButtonSelect"
+        || selected.is_some_and(|s| cx.alive(s))
+        || if is_down {
+            input_type == "Keyboard" && !cx.i.hovered().is_empty()
+        } else {
+            cx.i.key_pressed.get().is_some() || cx.i.key_receivers.borrow().get(&code).is_some_and(|r| !r.is_empty())
+        };
+    if gui_first {
+        last_input()?;
+    }
+    let after_bindings = || if gui_first { Ok(()) } else { last_input() };
     if is_down {
         let repeat = cx.i.keys_down.borrow().iter().any(|(k, _)| *k == code);
         let mut used = false;
@@ -2551,7 +2570,7 @@ fn key(cx: &Cx, event: &Json) -> LuaResult<()> {
             used = true;
         }
         if repeat {
-            return last_input();
+            return after_bindings();
         }
         // (Tab shows and hides Roblox's player list, as a client's core scripts bind it: its press is processed; whether the
         // game's bindings still get it is not measured, they do)
@@ -2601,7 +2620,7 @@ fn key(cx: &Cx, event: &Json) -> LuaResult<()> {
         // What the GUI left goes to the bindings, which may sink it, then presses MouseButton1 for each of BindActivate's keys it
         // is (measured, E10)
         let bound = !used && context_actions::deliver(cx, object)?;
-        last_input()?;
+        after_bindings()?;
         let sunk = bound || (!used && !chrome && bound_click(cx, object, true, input_type != "Keyboard")?);
         let used = used || sunk;
         // Measured (U01): the legacy Mouse's KeyDown for a key nothing took, before UserInputService's event; a key a focused
@@ -2615,7 +2634,7 @@ fn key(cx: &Cx, event: &Json) -> LuaResult<()> {
         }
     } else {
         let index = cx.i.keys_down.borrow().iter().position(|(k, _)| *k == code);
-        let Some(index) = index else { return last_input() };
+        let Some(index) = index else { return after_bindings() };
         cx.i.keys_down.borrow_mut().remove(index);
         if is_trigger(&code_name) {
             trigger_moved(cx, object, 0.0)?;
@@ -2652,7 +2671,7 @@ fn key(cx: &Cx, event: &Json) -> LuaResult<()> {
         }
         cx.flush_states();
         let bound = !taken && context_actions::deliver(cx, object)?;
-        last_input()?;
+        after_bindings()?;
         let processed = taken || bound || bound_click(cx, object, false, input_type != "Keyboard")?;
         if !processed && input_type == "Keyboard" {
             cx.fire_legacy("KeyUp", vec![legacy_key(cx, code)])?;

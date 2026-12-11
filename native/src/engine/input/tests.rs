@@ -2077,9 +2077,11 @@ assert(string.find(Joined, "Gamepad1 ButtonA Begin 0, 0, 1 0, 0, 1; Gamepad1 But
     );
 }
 
-/// A bound key's LastInputTypeChanged comes after the binding's handler and before UserInputService.InputBegan, as in 0.747
-/// clients: a sinking ButtonX's "CAS Begin, LastInputType Gamepad1, InputBegan" (r-interface play's Input/gamepad, two takes) and a
-/// passing F's "KF:Begin, LastInputType Keyboard, ..., UIS.InputBegan" (E10 extra).
+/// A bound key the GUI has no part in changes LastInputType after the binding's handler and before UserInputService.InputBegan,
+/// as in 0.747 clients: a sinking ButtonX's "CAS PlayAct Begin ButtonX; UIS LastInputType Gamepad1; UIS InputBegan" (r-interface
+/// play's Input/gamepad, two takes); a bound F's "KF:Begin, MB:Begin, LastInputType Keyboard" (E10 extra, where F is also
+/// BindActivate's key: there the change follows MouseButton1's handlers too, which r-interface does not match, r-interface
+/// backlog KEY-LAST-INPUT-TYPE).
 #[test]
 fn a_bound_keys_last_input_type_comes_after_its_handler() {
     let (lua, engine) = start(800.0, 600.0);
@@ -2107,6 +2109,70 @@ Dispatch({ type = "key", key = "F", down = true })
 Flush()
 local Joined = table.concat(Log, "; ")
 assert(Joined == "CAS Begin ButtonX; last Gamepad1; began ButtonX true; CAS Begin F; last Keyboard; began F false", Joined)
+"##,
+    );
+}
+
+/// A key the GUI gets changes LastInputType first, ahead of the GUI's events and the bindings' handlers, as r-interface did
+/// before the change above: no recording shows where a client puts it against those (r-interface backlog KEY-LAST-INPUT-TYPE). A
+/// bound key over a GUI object, and a key a focused TextBox takes.
+#[test]
+fn a_key_the_gui_gets_changes_last_input_type_first() {
+    let (lua, engine) = start(800.0, 600.0);
+    run(
+        &lua,
+        &engine,
+        r##"
+local UIS = game:GetService("UserInputService")
+local CAS = game:GetService("ContextActionService")
+local Root = Instance.new("ScreenGui", game:GetService("CoreGui"))
+Root.IgnoreGuiInset = true
+local Over = Instance.new("Frame")
+Over.Size = UDim2.fromOffset(200, 200)
+Over.Parent = Root
+local T = Instance.new("TextBox")
+T.Position = UDim2.fromOffset(400, 0)
+T.Size = UDim2.fromOffset(300, 60)
+T.ClearTextOnFocus = false
+T.Text = "abc"
+T.Parent = Root
+local Log = {}
+CAS:BindAction("Act", function(_, State, Input)
+	table.insert(Log, `CAS {State.Name} {Input.KeyCode.Name}`)
+	return Enum.ContextActionResult.Pass
+end, false, Enum.KeyCode.F)
+UIS.LastInputTypeChanged:Connect(function(Type) table.insert(Log, "last " .. Type.Name) end)
+UIS.InputBegan:Connect(function(Input, Processed)
+	if Input.UserInputType ~= Enum.UserInputType.MouseMovement then
+		table.insert(Log, `began {Input.KeyCode.Name} {Processed}`)
+	end
+end)
+Over.InputBegan:Connect(function(Input)
+	if Input.UserInputType ~= Enum.UserInputType.MouseMovement then
+		table.insert(Log, `Over {Input.KeyCode.Name}`)
+	end
+end)
+T:GetPropertyChangedSignal("CursorPosition"):Connect(function() table.insert(Log, `cursor {T.CursorPosition}`) end)
+UpdateAll()
+Dispatch({ type = "move", x = 100, y = 100 })
+TakeInput()
+Flush()
+table.clear(Log)
+Dispatch({ type = "key", key = "F", down = true })
+Flush()
+Dispatch({ type = "key", key = "F", down = false })
+Dispatch({ type = "move", x = 120, y = 100 })
+TakeInput()
+Flush()
+T:CaptureFocus()
+Flush()
+Dispatch({ type = "key", key = "Left", down = true })
+Flush()
+local Joined = table.concat(Log, "; ")
+assert(
+	Joined == "last Keyboard; Over F; CAS Begin F; began F false; CAS End F; last MouseMovement; cursor 4; last Keyboard; cursor 3; Over Left; began Left true",
+	Joined
+)
 "##,
     );
 }
