@@ -57,7 +57,9 @@ r-interface play --project <dir> --place <name>      # a project's place (r-inte
     `LockCurrentPosition` the window locks and hides the cursor and the client gets the mouse's movement;
     `MouseIconEnabled` false hides it (it reads true until a script turns it off, as on a client). While the Developer
     Console or the MicroProfiler is open the mouse is the window's: never locked, the cursor shown. The pointer over the
-    console, and a press or the wheel outside the game's frame (the MicroProfiler's panel), are the window's too;
+    console, and a press or the wheel outside the game's frame (the MicroProfiler's panel), are the window's too. A move
+    or a press no GUI object took reaches the world's ClickDetectors (the engine's `world::click_detectors`): hover and
+    clicks fire on the client, as a 0.747 client fires them;
   - gamepads (buttons as `ButtonA` ... `DPadRight`, both sticks), through the `gilrs` crate;
   - a touchscreen's touches as fingers 0 to 9. With `--device touch` and no touchscreen, the mouse is finger 0.
 

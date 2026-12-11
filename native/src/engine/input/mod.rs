@@ -48,6 +48,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use serde_json::{Map, Value as Json, json};
 
 use crate::engine::GuiEngine;
+use r_engine::world as r_engine_world;
 use self::hit::{Area, Under};
 use super::{
     ClassId, Engine, InstanceId, NameId, Reflection, State,
@@ -1258,6 +1259,8 @@ fn move_to_with(cx: &Cx, x: f64, y: f64, delta: Option<(f64, f64)>) -> LuaResult
     let processed = processed || context_actions::deliver(cx, movement)?;
     cx.fire_legacy("Move", Vec::new())?;
     cx.fire_uis(if first { n.InputBegan } else { n.InputChanged }, vec![Value::Instance(movement), Value::Bool(processed)]);
+    // (the world's ClickDetectors under the mouse, when no GUI took the move)
+    r_engine_world::click_detectors::pointer(cx.engine, !processed);
     Ok(())
 }
 
@@ -1677,6 +1680,7 @@ fn leave(cx: &Cx) -> LuaResult<()> {
     cx.set_input(movement, "End", vector3(mouse.x, mouse.y - cx.inset(), 0.0), Some(vector3(0.0, 0.0, 0.0)));
     mouse.inside = false;
     cx.i.mouse.set(mouse);
+    r_engine_world::click_detectors::pointer(cx.engine, false);
     let ranks = walk::Ranks::new(cx);
     let (hovered, kept): (Pairs, Pairs) =
         std::mem::take(&mut *cx.i.hovered.borrow_mut()).into_iter().partition(|&(_, root)| ranks.of_root(root).is_some());
@@ -2008,6 +2012,8 @@ fn button_down(cx: &Cx, button: f64, x: f64, y: f64, bound: bool) -> LuaResult<b
     if !processed {
         legacy_button(cx, button, true)?;
     }
+    // (a ClickDetector's press after the legacy Mouse's Button1Down: measured, a 0.747 client, data/studio/play/world-input)
+    r_engine_world::click_detectors::button(cx.engine, button as u8, true, !processed);
     if bound {
         return Ok(processed);
     }
@@ -2284,6 +2290,7 @@ fn button_up(cx: &Cx, button: f64, x: f64, y: f64, bound: bool) -> LuaResult<boo
     if !processed {
         legacy_button(cx, button, false)?;
     }
+    r_engine_world::click_detectors::button(cx.engine, button as u8, false, !processed);
     if !bound {
         cx.fire_uis(n.InputEnded, vec![Value::Instance(object), Value::Bool(processed)]);
     }

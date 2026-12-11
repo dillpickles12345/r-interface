@@ -1884,6 +1884,73 @@ fn start_with(width: f64, height: f64, mode: &str, device: Option<r_engine::clie
     (lua, engine)
 }
 
+/// A ClickDetector in a playing client (0.747, input injected with VirtualInputManager: tools/play's "World input/click
+/// detector", data/studio/play/world-input/click-detector.json): a move onto its part hovers it, a press and release there
+/// clicks it after the legacy Mouse's Button1Down, and a move onto an Active GUI object leaves it.
+#[test]
+fn click_detector_hears_the_mouse_as_in_a_client() {
+    let (lua, engine) = start_with(800.0, 600.0, "play", None);
+    run(
+        &lua,
+        &engine,
+        r##"
+local Player = game:GetService("Players").LocalPlayer
+local Ray = workspace.CurrentCamera:ViewportPointToRay(400, 300)
+local Character = Instance.new("Model")
+Instance.new("Humanoid").Parent = Character
+local Root = Instance.new("Part")
+Root.Name = "HumanoidRootPart"
+Root.Anchored = true
+Root.CFrame = CFrame.new(Ray.Origin - Vector3.new(0, 10, 0))
+Root.Parent = Character
+Character.Parent = workspace
+Player.Character = Character
+local Wall = Instance.new("Part")
+Wall.Name = "Target"
+Wall.Anchored = true
+Wall.Size = Vector3.new(500, 500, 1)
+Wall.CFrame = CFrame.lookAt(Ray.Origin + Ray.Direction * 30, Ray.Origin + Ray.Direction * 31)
+local Detector = Instance.new("ClickDetector")
+Detector.MaxActivationDistance = 100
+Detector.Parent = Wall
+Wall.Parent = workspace
+workspace:Raycast(Vector3.new(1000, 1000, 1000), Vector3.yAxis)
+local Log = {}
+for _, Event in { "MouseHoverEnter", "MouseHoverLeave", "MouseClick" } do
+	Detector[Event]:Connect(function(Who)
+		table.insert(Log, `CLICK {Event} {Who == Player}`)
+	end)
+end
+Player:GetMouse().Button1Down:Connect(function()
+	table.insert(Log, "MOUSE Button1Down on " .. tostring(Player:GetMouse().Target))
+end)
+local Gui = Instance.new("ScreenGui")
+local Cover = Instance.new("Frame")
+Cover.Active = true
+Cover.Size = UDim2.fromOffset(100, 100)
+Cover.Parent = Gui
+Gui.Parent = Player:WaitForChild("PlayerGui")
+UpdateAll()
+local function Logged(Expected)
+	Flush()
+	local Joined = table.concat(Log, ", ")
+	assert(Joined == Expected, Joined)
+	table.clear(Log)
+end
+Dispatch({ type = "move", x = 400, y = 300 })
+TakeInput()
+Logged("CLICK MouseHoverEnter true")
+Dispatch({ type = "down", x = 400, y = 300, button = 1 })
+Flush()
+Dispatch({ type = "up", x = 400, y = 300, button = 1 })
+Logged("MOUSE Button1Down on Target, CLICK MouseClick true")
+Dispatch({ type = "move", x = 50, y = 50 })
+TakeInput()
+Logged("CLICK MouseHoverLeave true")
+"##,
+    );
+}
+
 /// UIDragDetector in a playing client (0.747, mouse drags injected with VirtualInputManager): DragStart before
 /// InputBegan and the press processed; every move translates by the whole delta from the press; a GuiButton with a
 /// detector is neither clicked nor activated (it is once the detector is disabled); Rotate turns by the angle the
