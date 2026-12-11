@@ -1886,7 +1886,9 @@ fn start_with(width: f64, height: f64, mode: &str, device: Option<r_engine::clie
 
 /// A ClickDetector in a playing client (0.747, input injected with VirtualInputManager: tools/play's "World input/click
 /// detector", data/studio/play/world-input/click-detector.json): a move onto its part hovers it, a press and release there
-/// clicks it after the legacy Mouse's Button1Down, and a move onto an Active GUI object leaves it.
+/// clicks it after the legacy Mouse's Button1Down, and a move onto an Active GUI object leaves it. A press and release a
+/// ContextActionService binding sinks under the still mouse click nothing and leave the hover as it is (not measured: the
+/// mouse did not move, so it stays over the detector).
 #[test]
 fn click_detector_hears_the_mouse_as_in_a_client() {
     let (lua, engine) = start_with(800.0, 600.0, "play", None);
@@ -1944,6 +1946,13 @@ Dispatch({ type = "down", x = 400, y = 300, button = 1 })
 Flush()
 Dispatch({ type = "up", x = 400, y = 300, button = 1 })
 Logged("MOUSE Button1Down on Target, CLICK MouseClick true")
+local CAS = game:GetService("ContextActionService")
+CAS:BindAction("Sink", function() return Enum.ContextActionResult.Sink end, false, Enum.UserInputType.MouseButton1)
+Dispatch({ type = "down", x = 400, y = 300, button = 1 })
+Flush()
+Dispatch({ type = "up", x = 400, y = 300, button = 1 })
+Logged("")
+CAS:UnbindAction("Sink")
 Dispatch({ type = "move", x = 50, y = 50 })
 TakeInput()
 Logged("CLICK MouseHoverLeave true")

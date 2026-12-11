@@ -1259,7 +1259,7 @@ fn move_to_with(cx: &Cx, x: f64, y: f64, delta: Option<(f64, f64)>) -> LuaResult
     let processed = processed || context_actions::deliver(cx, movement)?;
     cx.fire_legacy("Move", Vec::new())?;
     cx.fire_uis(if first { n.InputBegan } else { n.InputChanged }, vec![Value::Instance(movement), Value::Bool(processed)]);
-    // (the world's ClickDetectors under the mouse, when no GUI took the move)
+    // (the world's ClickDetectors under the mouse, when neither the GUI nor a binding took the move)
     r_engine_world::click_detectors::pointer(cx.engine, !processed);
     Ok(())
 }
@@ -2012,7 +2012,8 @@ fn button_down(cx: &Cx, button: f64, x: f64, y: f64, bound: bool) -> LuaResult<b
     if !processed {
         legacy_button(cx, button, true)?;
     }
-    // (a ClickDetector's press after the legacy Mouse's Button1Down: measured, a 0.747 client, data/studio/play/world-input)
+    // (the world's ClickDetectors after the legacy Mouse's Button1Down, as the click came after it in a 0.747 client:
+    // data/studio/play/world-input; a processed press leaves their hover as it is)
     r_engine_world::click_detectors::button(cx.engine, button as u8, true, !processed);
     if bound {
         return Ok(processed);
@@ -2290,6 +2291,7 @@ fn button_up(cx: &Cx, button: f64, x: f64, y: f64, bound: bool) -> LuaResult<boo
     if !processed {
         legacy_button(cx, button, false)?;
     }
+    // (the click's place against Button1Up and UserInputService's InputEnded was not measured: here between them)
     r_engine_world::click_detectors::button(cx.engine, button as u8, false, !processed);
     if !bound {
         cx.fire_uis(n.InputEnded, vec![Value::Instance(object), Value::Bool(processed)]);
