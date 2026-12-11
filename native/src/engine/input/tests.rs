@@ -2079,7 +2079,8 @@ assert(string.find(Joined, "Gamepad1 ButtonA Begin 0, 0, 1 0, 0, 1; Gamepad1 But
 
 /// A gamepad connecting in a 0.747 client (VirtualInputManager:HandleGamepadConnect(0), r-interface play's Input/gamepad, two takes):
 /// UserInputService.GamepadConnected fires with Gamepad1, GetGamepadConnected and GetConnectedGamepads report it, and
-/// GetLastInputType stays MouseMovement. A second connect fires nothing.
+/// GetLastInputType stays MouseMovement. A second connect fires nothing. GetImageForKeyCode then gives the pad's glyphs, as it
+/// does for --device gamepad's pad (r-interface's one connection for both; the scenario does not record the glyphs).
 #[test]
 fn a_gamepad_connects_as_in_a_client() {
     let (lua, engine) = start(800.0, 600.0);
@@ -2094,6 +2095,7 @@ Dispatch({ type = "move", x = 300, y = 200 })
 TakeInput()
 Flush()
 assert(#UIS:GetConnectedGamepads() == 0 and not UIS:GetGamepadConnected(Enum.UserInputType.Gamepad1), "a pad before the connect")
+assert(UIS:GetImageForKeyCode(Enum.KeyCode.ButtonA) == "", "no glyph before the connect")
 Dispatch({ type = "pad", connect = true })
 Dispatch({ type = "pad", connect = true })
 Flush()
@@ -2102,6 +2104,9 @@ assert(table.concat(Log, "; ") == "connected Gamepad1", table.concat(Log, "; "))
 assert(#Pads == 1 and Pads[1] == Enum.UserInputType.Gamepad1, `{#Pads} gamepads`)
 assert(UIS:GetGamepadConnected(Enum.UserInputType.Gamepad1) and not UIS:GetGamepadConnected(Enum.UserInputType.Gamepad2), "Gamepad1 alone")
 assert(UIS:GetLastInputType() == Enum.UserInputType.MouseMovement, UIS:GetLastInputType().Name)
+-- (the connected pad's glyphs, as GetGamepadConnected reads it)
+local Glyph = UIS:GetImageForKeyCode(Enum.KeyCode.ButtonA)
+assert(Glyph == "rbxasset://textures/ui/Controls/XboxController/ButtonA@2x.png", Glyph)
 "##,
     );
 }

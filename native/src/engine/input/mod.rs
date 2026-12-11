@@ -932,7 +932,7 @@ impl Cx<'_> {
     /// events; on a touch device the core script's touch buttons hide with it) and stays so: later touches leave it (a
     /// touch-and-keyboard client's touch before any key turned it Touch, none after; a desktop client's never), as do mouse
     /// buttons, the wheel, text input and a pad's buttons. A pad's connection turns it Gamepad (not modelled: `connect_pad`
-    /// leaves it).
+    /// leaves it, r-interface backlog PAD-CONNECT-PREFERRED-INPUT).
     fn keyboard_used(&self) -> LuaResult<()> {
         if self.i.keyboard_used.replace(true) {
             return Ok(());
@@ -2778,6 +2778,8 @@ fn stick_axes(event: &Json) -> (f32, f32) {
 /// A `pad` event's connect: Gamepad1 connects, as VirtualInputManager:HandleGamepadConnect(0) connects it in a 0.747 client
 /// (measured, r-interface play's Input/gamepad, two takes): UserInputService.GamepadConnected fires with Gamepad1, GetGamepadConnected
 /// and GetConnectedGamepads report it from then on, and GetLastInputType stays as it was. A pad already connected fires nothing.
+/// GetImageForKeyCode gives the pad's glyphs from then on. Not modelled: PreferredInput turning Gamepad (r-interface backlog
+/// PAD-CONNECT-PREFERRED-INPUT), GamepadEnabled, GetNavigationGamepads, a disconnect, the live window's own pads.
 fn connect_pad(cx: &Cx, event: &Json) {
     if event.get("connect") != Some(&Json::Bool(true)) || cx.i.pad_connected.replace(true) {
         return;
@@ -3965,8 +3967,9 @@ fn install_behaviors(engine: &Rc<Engine>, input: &Rc<Input>) {
             let getter: GetterFn = Rc::new(move |_, engine, _| Ok(LuaValue::Boolean(i.mouse_icon_enabled(engine))));
             behaviors.add_getter(uis, n.MouseIconEnabled, getter);
         }
-        let connected = engine.options.profile.device.kind().name() == "gamepad";
-        // Where a connected controller's glyphs live in Studio's content (Xbox art, the default)
+        // Where a connected controller's glyphs live in Studio's content (Xbox art, the default): the same connection as
+        // GetGamepadConnected's (--device gamepad, or a `pad` connect)
+        let i = input.clone();
         behaviors.add_method(uis, n.GetImageForKeyCode, method(move |lua, engine, _, args| {
             let code = enum_arg(args.get(1)).map(|item| engine.reflection.enum_item_info(item).name.to_string()).unwrap_or_default();
             let file = match code.as_str() {
@@ -3979,7 +3982,7 @@ fn install_behaviors(engine: &Rc<Engine>, input: &Rc<Input>) {
                 other => other,
             };
             let known = file.starts_with("Button") || file.starts_with("DPad");
-            let image = if connected && known { format!("rbxasset://textures/ui/Controls/XboxController/{file}@2x.png") } else { String::new() };
+            let image = if i.pad_connected.get() && known { format!("rbxasset://textures/ui/Controls/XboxController/{file}@2x.png") } else { String::new() };
             Ok(values([LuaValue::String(lua.create_string(&image)?)]))
         }));
         let i = input.clone();
