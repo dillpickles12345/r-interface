@@ -231,7 +231,12 @@ pub fn run(options: &Options) -> Result<()> {
 pub fn serve(play: &mut Play, options: &Options, first: Option<Value>) -> Result<()> {
     let stats = Stats::default();
     let step = 1.0 / options.fps;
-    let mut ready = json!({"type": "ready", "viewport": play.viewport(), "scale": play.scale(), "time": play.time(), "features": ["flag", "replay"]});
+    // (`players`: a `--client-profile` roster's other clients play too, each a client of the one server: engine/roster.rs)
+    let mut features = vec!["flag", "replay"];
+    if !play.engine().other_clients().is_empty() {
+        features.push("players");
+    }
+    let mut ready = json!({"type": "ready", "viewport": play.viewport(), "scale": play.scale(), "time": play.time(), "features": features});
     if let Some(Value::Object(first)) = first {
         for (key, value) in first {
             if key != "type" {

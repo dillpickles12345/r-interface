@@ -34,6 +34,11 @@ r-interface play --project <dir> --place <name>      # a project's place (r-inte
   left it at the frame's render step. SurfaceGuis, BillboardGuis and name tags draw as `r-object` draws them, by r-interface in this
   process.
 - **The GUI:** the client's PlayerGui, Roblox's top bar and player list, as `r-interface render --mode play` draws them.
+- **Several players:** `--client-profile` with a roster, a JSON array of client profiles
+  ([render.md](render.md#several-players-in-one-run)), plays a client for each entry, each a real client of the one
+  server with its own player and character, as players joining a Roblox server do. Each frame steps the server, then
+  every client. The window, the input, `eval`'s `client`, screenshots and recordings are the first client's. A
+  session's `ready` reply then lists `players` in its `features`.
 - **Teleports** of the player to another place of the project go there ([below](#teleports)). Any other fails as it
   does in a Studio session that reaches no web: `TeleportAsync` of a reserved server (by access code, or a new one) and
   `ReserveServer` (in a run of no project's places) raise `HTTP unknown error (HttpError: ConnectFail)`, any other
@@ -114,8 +119,8 @@ place it names, as a Roblox client goes:
 - **A session** sees the frame that followed a teleport: its reply's `teleport` says where it went (`placeId`, `place`,
   `privateServerId`), and the output goes on from the new place. Time starts again at 0 there.
 
-`r-interface play` plays one client: a teleport of several players carries every one of them in `joinData.Members`, and only the
-playing player arrives. Nothing else of the old run carries over: the new place's data stores start as a new run's do
+A teleport brings the playing player (a roster's first client) alone: a teleport of several players carries every one of
+them in `joinData.Members`, and only the playing player arrives. Nothing else of the old run carries over: the new place's data stores start as a new run's do
 (empty, or the client profile's `data`), so a game that saves a player in one place and loads it in the next sees a new
 player there.
 

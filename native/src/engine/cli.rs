@@ -1090,10 +1090,11 @@ impl Host {
     }
 
     /// Mounts the story of `args` (--story / --time / --controls; the engine options must be the
-    /// ones the host started with) and opens its session; returns the ready reply.
+    /// ones the host started with) and opens its session; returns the ready reply. A roster of several clients opens one
+    /// only in a play run (`r-interface play`): its session steps every client (the emulator's step_sides) and shows the first.
     pub fn mount(&mut self, args: &Args) -> Result<Json, String> {
         let project = self.project.take().ok_or("the host already mounted a story")?;
-        if project.roster.is_some() {
+        if project.roster.is_some() && !args.play {
             return Err(ROSTER_ONE_MOMENT.into());
         }
         let source = source_of(args);
@@ -1580,6 +1581,7 @@ fn interpret(lua: &Lua, engine: &Engine) {
 }
 
 /// A session of several clients renders the moment its run reaches, in a VM of its own: not a live session or sequence
+/// (a play run's live session excepted: [`Host::mount`])
 const ROSTER_ONE_MOMENT: &str = "a --client-profile roster of several clients renders one moment (r-interface engine, r-interface render), not a live session or a sequence";
 
 /// A loopback run's server, started before its client, and the run's options as prepared: a roster's other clients start from

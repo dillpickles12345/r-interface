@@ -64,6 +64,7 @@ built".
   where Studio is installed. The playground's own controls exercise the same engine calls in every run.
 - **Features r-interface play doesn't have yet** fail at their first step: sound (a scenario that `needs` `sound`) and several
   players (`players`). r-interface play says it has one by listing it in its `ready` reply's `features`; the scenario then
-  plays like any other.
+  plays like any other. A scenario's `clients` plays that many clients (`run.mjs` passes a `--client-profile` roster),
+  and r-interface play lists `players` when it plays more than one; an r-interface play that can't fails the scenario at its boot.
 - **The Frame group** compares the world r-interface play draws with `r-object video`'s frame of the same run's recording. It needs
   r-object (`--r-object <r-object>`), which public CI doesn't build here, so it shows "needs r-object" there.

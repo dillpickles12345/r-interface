@@ -2987,6 +2987,43 @@ mod tests {
         assert!(!options.headless && !options.session && options.fps == 60.0);
     }
 
+    /// A `--client-profile` roster of two plays two clients of the one server, as two Roblox clients joining a server do: the
+    /// first sees both players with their characters (the Play scenario "Several players/two clients"), and so does the
+    /// second, a client of its own with its own LocalPlayer. A play host refused the roster at mount.
+    #[test]
+    fn a_roster_of_two_plays_two_clients_each_with_a_character() {
+        let place = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tools/play/places/playground.rbxlx");
+        let options = parse(&[&place.to_string_lossy(), "--offline", "--client-profile", "[{},{}]"]).unwrap();
+        let mut args = crate::engine::cli::parse_command(&crate::engine::cli::with_rojo_project(&options.engine).unwrap()).unwrap();
+        args.play = true;
+        let mut host = crate::engine::cli::Host::start_with(&args, None).unwrap();
+        host.mount(&args).unwrap();
+        let others = host.engine.other_clients();
+        assert_eq!(others.len(), 1, "the roster's second client");
+        let read = |lua: &mlua::Lua, engine: &std::rc::Rc<crate::engine::Engine>| {
+            let source = r#"
+                local Players = game:GetService("Players")
+                local Count, Characters = 0, 0
+                for _, Player in Players:GetPlayers() do
+                    Count += 1
+                    if Player.Character and Player.Character.Parent then
+                        Characters += 1
+                    end
+                end
+                return string.format("%s sees %d players, %d characters", Players.LocalPlayer.Name, Count, Characters)
+            "#;
+            super::eval_on(lua, engine, source).unwrap()["values"][0].as_str().unwrap_or_default().to_string()
+        };
+        let mut frames = 0;
+        while read(&host.lua, &host.engine) != "Player sees 2 players, 2 characters" && frames < 300 {
+            host.step_no_export(1.0 / 60.0, None, None, &[], None).unwrap();
+            frames += 1;
+        }
+        assert_eq!(read(&host.lua, &host.engine), "Player sees 2 players, 2 characters", "after {frames} frames");
+        let (lua, second) = &others[0];
+        assert_eq!(read(lua, second), "Player2 sees 2 players, 2 characters");
+    }
+
     #[test]
     fn a_place_file_is_its_snapshot_and_the_options_given_stay() {
         let options = parse(&["lobby.rbxl", "--physics", "off", "--viewport", "1920x1080", "--headless", "--quality", "10"]).unwrap();

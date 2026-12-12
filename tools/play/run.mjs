@@ -91,6 +91,8 @@ async function play(s, opts, probes) {
 	const out = mkdtempSync(join(opts.keep ?? tmpdir(), 'play-'));
 	const argv = [PLACES[s.place ?? 'playground'], '--headless', '--session', '--fps', '60', '--viewport', viewport, '--out', out];
 	if (s.device === 'touch') argv.push('--device', 'touch');
+	// (several players: a roster of that many clients, each with the run's own profile; r-interface play's steps read the first)
+	if ((s.clients ?? 1) > 1) argv.push('--client-profile', JSON.stringify(Array.from({ length: s.clients }, () => ({}))));
 	if (!opts.online && s.needs !== 'studio') argv.push('--offline');
 	const env = { ...process.env };
 	if (opts.robloxContent) env.R_INTERFACE_ROBLOX_CONTENT = opts.robloxContent;
