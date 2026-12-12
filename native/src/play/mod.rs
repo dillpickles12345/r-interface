@@ -2987,9 +2987,9 @@ mod tests {
         assert!(!options.headless && !options.session && options.fps == 60.0);
     }
 
-    /// A `--client-profile` roster of two plays two clients of the one server, as two Roblox clients joining a server do: the
-    /// first sees both players with their characters (the Play scenario "Several players/two clients"), and so does the
-    /// second, a client of its own with its own LocalPlayer. A play host refused the roster at mount.
+    /// A `--client-profile` roster of two plays two clients of the one server (the play host mounts it), as two Roblox clients
+    /// joining a server do: the first sees both players with their characters (the Play scenario "Several players/two
+    /// clients"), and so does the second, a client of its own with its own LocalPlayer.
     #[test]
     fn a_roster_of_two_plays_two_clients_each_with_a_character() {
         let place = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tools/play/places/playground.rbxlx");

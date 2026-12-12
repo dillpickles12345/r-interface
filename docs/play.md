@@ -120,9 +120,10 @@ place it names, as a Roblox client goes:
   `privateServerId`), and the output goes on from the new place. Time starts again at 0 there.
 
 A teleport brings the playing player (a roster's first client) alone: a teleport of several players carries every one of
-them in `joinData.Members`, and only the playing player arrives. Nothing else of the old run carries over: the new place's data stores start as a new run's do
-(empty, or the client profile's `data`), so a game that saves a player in one place and loads it in the next sees a new
-player there.
+them in `joinData.Members`, and only the playing player arrives. A roster's other clients stay behind (the new run's
+roster is its first entry, with the playing player's user id). Nothing else of the old run carries over: the new place's
+data stores start as a new run's do (empty, or the client profile's `data`), so a game that saves a player in one place
+and loads it in the next sees a new player there.
 
 `--requests <module.luau>` answers the server's requests before r-interface does: a Luau file that returns its handler,
 `function(Request)`, run on the server as a ModuleScript (with `game`, as the place's scripts have it). It gets each

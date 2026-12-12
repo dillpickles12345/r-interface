@@ -143,6 +143,11 @@ async function play(s, opts, probes) {
 		if (shots.length) await compareFrames(game, shots, s, lines, out, opts);
 		return { lines };
 	} catch (error) {
+		// (an r-interface play that refuses a roster at boot plays one client: the scenario's note, as for a ready reply without `players`)
+		if (s.needs === 'players' && lines[0] === null && /roster .*renders one moment/.test(error.message)) {
+			lines[0] = stepLine(s.steps[0], NEEDS.players);
+			return { lines };
+		}
 		const first = lines.findIndex((line) => line === null);
 		if (first < 0) return { lines };
 		lines[first] = stepLine(s.steps[first], `error ${short(error.message)}`);

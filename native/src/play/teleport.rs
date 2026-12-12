@@ -42,6 +42,8 @@ pub struct Teleport {
     pub place: String,
     /// The user ids of the players it takes, the playing player's among them
     pub members: Vec<f64>,
+    /// The playing player's user id
+    pub player: f64,
     /// The private server the player arrives in: its `game.PrivateServerId` ("" for a public server)
     pub private_server_id: String,
     /// The options' teleport data, as JSON
@@ -113,7 +115,8 @@ impl Teleports {
             ("", given) => given.to_string(),
             (code, _) => private_server_id(code),
         };
-        let teleport = Teleport { place_id, place: place.clone(), members: ids, private_server_id, teleport_data: data.and_then(|text| serde_json::from_str(text).ok()) };
+        let player = *self.player.borrow();
+        let teleport = Teleport { place_id, place: place.clone(), members: ids, player, private_server_id, teleport_data: data.and_then(|text| serde_json::from_str(text).ok()) };
         *self.pending.borrow_mut() = Some((teleport, 0));
         true
     }
@@ -218,7 +221,8 @@ impl Options {
     /// The options of the run a teleport opens: these, but the target's place (`--place`), its snapshots (`--snapshot
     /// <place>=<file>`; the start place's plain `--snapshot`s stay behind) and a client profile layer of what the player
     /// arrives with: `game.placeId` and `game.privateServerId` the target's, `joinData` the source place and game, the players
-    /// teleported together and their teleport data (`source`: the place it leaves, `source_game`: its game id)
+    /// teleported together and their teleport data (`source`: the place it leaves, `source_game`: its game id). The playing
+    /// player arrives alone: a roster of several clients keeps its first entry, the playing player's ([`playing_alone`])
     pub fn teleported(&self, teleport: &Teleport, source: f64, source_game: f64) -> Options {
         // (the layer the run arrived with by a teleport goes: this one's replaces it)
         let mut engine = Vec::new();
@@ -226,6 +230,10 @@ impl Options {
         while let Some(word) = words.next() {
             if word == "--client-profile" && self.arrived.is_some() && words.peek().map(|text| text.as_str()) == self.arrived.as_deref() {
                 words.next();
+            } else if word == "--client-profile"
+                && let Some(spec) = words.next()
+            {
+                engine.extend([word.clone(), playing_alone(spec, teleport.player)]);
             } else {
                 engine.push(word.clone());
             }
@@ -245,6 +253,35 @@ impl Options {
         engine.extend(["--client-profile".to_string(), layer.clone()]);
         Options { engine, arrived: Some(layer), ..self.clone() }
     }
+}
+
+/// A `--client-profile` spec as the playing player (user `player`) arrives with it from a teleport: a roster of several
+/// clients (engine's client_profile::roster) is a roster of its first entry alone, the playing player's, with its user id
+/// (which the roster's other entries may have moved off the default). The roster's other clients stay behind, as a Roblox
+/// client the teleport didn't take stays in the server it left. Any other spec stays as it is.
+fn playing_alone(spec: &str, player: f64) -> String {
+    let parts = engine::client_profile::split_spec(spec);
+    let layers: Vec<Option<Value>> = parts.iter().map(|part| engine::client_profile::read_layer(part).ok().map(|(value, _)| value)).collect();
+    if !layers.iter().flatten().any(|value| value.as_array().is_some_and(|entries| entries.len() > 1)) {
+        return spec.to_string();
+    }
+    let mut kept = Vec::new();
+    for (part, layer) in parts.iter().zip(layers) {
+        match layer {
+            Some(Value::Array(entries)) => {
+                let mut first = entries.into_iter().next().unwrap_or_else(|| json!({}));
+                if let Some(fields) = first.as_object_mut() {
+                    let identity = fields.entry("identity").or_insert_with(|| json!({}));
+                    if let Some(identity) = identity.as_object_mut() {
+                        identity.insert("userId".into(), number(player));
+                    }
+                }
+                kept.push(Value::Array(vec![first]).to_string());
+            }
+            _ => kept.push(part.to_string()),
+        }
+    }
+    kept.join(";")
 }
 
 /// Splits `--snapshot <place>=<file>` (a place's snapshot) from a plain `--snapshot <file>`: the place's name and the file
@@ -277,7 +314,7 @@ mod tests {
     #[test]
     fn a_teleport_opens_its_place_as_the_player_arrives() {
         let parsed = options(&["--project", "p", "--place", "lobby", "--place-id", "5", "--snapshot", "lobby=l.rbxl", "--snapshot", "game=m.rbxl", "--snapshot", "plain.rbxl", "--requests", "r.luau"]);
-        let teleport = Teleport { place_id: 2.0, place: "game".into(), members: vec![1.0, 7.0], private_server_id: "id".into(), teleport_data: Some(json!({ "Stage": "S" })) };
+        let teleport = Teleport { place_id: 2.0, place: "game".into(), members: vec![1.0, 7.0], player: 1.0, private_server_id: "id".into(), teleport_data: Some(json!({ "Stage": "S" })) };
         let next = parsed.teleported(&teleport, 5.0, 0.0);
         let words = next.engine.join(" ");
         assert!(words.contains("--place game") && !words.contains("--place lobby") && !words.contains("--place-id"), "{words}");
@@ -290,6 +327,31 @@ mod tests {
         let words = back.engine.join(" ");
         assert!(words.contains("--place lobby") && words.contains("--snapshot l.rbxl") && !words.contains("m.rbxl"), "{words}");
         assert_eq!(back.engine.iter().filter(|word| *word == "--client-profile").count(), 1, "{words}");
+    }
+
+    /// A roster of several clients arrives as the playing player alone: the new run's roster is the first entry, with the
+    /// playing player's user id, even where the teleport's members name the others (who stay behind, as Roblox clients the
+    /// teleport didn't take do), and the next teleport keeps it so
+    #[test]
+    fn a_teleport_of_a_roster_brings_the_playing_player_alone() {
+        let roster = json!([{ "identity": { "name": "Ana" }, "device": { "kind": "touch" } }, { "identity": { "userId": 1 } }, {}]).to_string();
+        let parsed = options(&["--project", "p", "--place", "lobby", "--client-profile", "phone", "--client-profile", &format!("{roster};{{\"localization\":{{\"localeId\":\"fr-fr\"}}}}")]);
+        let teleport = Teleport { place_id: 2.0, place: "game".into(), members: vec![2.0, 1.0, 3.0], player: 2.0, private_server_id: String::new(), teleport_data: None };
+        let next = parsed.teleported(&teleport, 5.0, 0.0);
+        let profiles: Vec<&String> = next.engine.iter().zip(next.engine.iter().skip(1)).filter(|(word, _)| *word == "--client-profile").map(|(_, spec)| spec).collect();
+        assert_eq!(profiles.len(), 3, "{:?}", next.engine);
+        assert_eq!(profiles[0], "phone");
+        let layers = engine::client_profile::read_spec(profiles[1]).unwrap();
+        let values: Vec<&Value> = layers.iter().map(|(value, _)| value).collect();
+        assert_eq!(values, [&json!([{ "identity": { "name": "Ana", "userId": 2 }, "device": { "kind": "touch" } }]), &json!({ "localization": { "localeId": "fr-fr" } })]);
+        // (the run the teleport opens has no other client)
+        let args = engine::cli::parse_command(&next.engine).unwrap();
+        let (primary, _, others) = engine::launch::client_profiles(&args, &[]).unwrap();
+        assert_eq!(others.map(|others| others.len()), Some(0));
+        assert_eq!((primary.identity.user_id(), primary.identity.name.as_deref()), (2.0, Some("Ana")));
+        let back = next.teleported(&Teleport { place: "lobby".into(), ..teleport }, 2.0, 0.0);
+        assert_eq!(back.engine.iter().filter(|word| *word == "--client-profile").count(), 3, "{:?}", back.engine);
+        assert!(back.engine.contains(profiles[1]), "{:?}", back.engine);
     }
 
     /// A made-up project of two places (a lobby and a match, by their roots' place ids in r-interface.json), the lobby's server
