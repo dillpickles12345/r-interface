@@ -100,8 +100,7 @@ export function sameLine(roblox, ours, tol = 0) {
 	return wa.length === wb.length && wa.every((w, i) => w === wb[i]) && na.length === nb.length && na.every((n, i) => Math.abs(n - nb[i]) <= tol + 1e-9);
 }
 
-// A scenario event in r-interface play's session shapes (docs/live-preview.md), or null for one with none (a gamepad's connect:
-// r-interface's first gamepad event connects it) or one that is no input (an act)
+// A scenario event in r-interface play's session shapes (docs/live-preview.md), or null for one that is no input (an act)
 export function rInterfaceEvent(e) {
 	if (e.key !== undefined) return { type: 'key', key: e.key, down: e.down };
 	if (e.mouse === 'move') return { type: 'move', x: e.x, y: e.y };
@@ -110,6 +109,7 @@ export function rInterfaceEvent(e) {
 	if (e.wheel !== undefined) return { type: 'wheel', x: e.x, y: e.y, notches: e.wheel };
 	if (e.button !== undefined) return { type: 'key', key: e.button, down: e.down };
 	if (e.stick !== undefined) return { type: 'stick', stick: e.stick, x: e.x, y: e.y };
+	if (e.pad === 'connect') return { type: 'pad', connect: true };
 	if (e.touch !== undefined) return { type: e.state === 'begin' ? 'down' : e.state === 'end' ? 'up' : 'move', x: e.x, y: e.y, finger: e.touch };
 	if (e.text !== undefined) return { type: 'text', text: e.text };
 	return null;

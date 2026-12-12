@@ -2077,6 +2077,35 @@ assert(string.find(Joined, "Gamepad1 ButtonA Begin 0, 0, 1 0, 0, 1; Gamepad1 But
     );
 }
 
+/// A gamepad connecting in a 0.747 client (VirtualInputManager:HandleGamepadConnect(0), r-interface play's Input/gamepad, two takes):
+/// UserInputService.GamepadConnected fires with Gamepad1, GetGamepadConnected and GetConnectedGamepads report it, and
+/// GetLastInputType stays MouseMovement. A second connect fires nothing.
+#[test]
+fn a_gamepad_connects_as_in_a_client() {
+    let (lua, engine) = start(800.0, 600.0);
+    run(
+        &lua,
+        &engine,
+        r##"
+local UIS = game:GetService("UserInputService")
+local Log = {}
+UIS.GamepadConnected:Connect(function(Pad) table.insert(Log, "connected " .. Pad.Name) end)
+Dispatch({ type = "move", x = 300, y = 200 })
+TakeInput()
+Flush()
+assert(#UIS:GetConnectedGamepads() == 0 and not UIS:GetGamepadConnected(Enum.UserInputType.Gamepad1), "a pad before the connect")
+Dispatch({ type = "pad", connect = true })
+Dispatch({ type = "pad", connect = true })
+Flush()
+local Pads = UIS:GetConnectedGamepads()
+assert(table.concat(Log, "; ") == "connected Gamepad1", table.concat(Log, "; "))
+assert(#Pads == 1 and Pads[1] == Enum.UserInputType.Gamepad1, `{#Pads} gamepads`)
+assert(UIS:GetGamepadConnected(Enum.UserInputType.Gamepad1) and not UIS:GetGamepadConnected(Enum.UserInputType.Gamepad2), "Gamepad1 alone")
+assert(UIS:GetLastInputType() == Enum.UserInputType.MouseMovement, UIS:GetLastInputType().Name)
+"##,
+    );
+}
+
 /// Gamepad navigation as a 0.747 client moves the selection (a keyboard-and-mouse client with a gamepad connected
 /// by VirtualInputManager; notes/interaction.md "Gamepad selection"): the D-pad, arrow keys and WASD walk a 3 x 3
 /// grid of buttons, a press with nothing beyond stays, SelectionLost / SelectionGained carry the direction,

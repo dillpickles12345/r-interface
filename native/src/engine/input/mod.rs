@@ -11,6 +11,7 @@
 //!     {type="wheel", notches (+1 = one notch away from the user) | dy (px, 100 per notch), x, y}
 //!     {type="key", key=<Enum.KeyCode name>, down, shift?, ctrl?, alt?}  {type="text", text}
 //!     {type="paste", text}  {type="stick", x, y, stick=1|2}  (a gamepad thumbstick's position, y up)
+//!     {type="pad", connect=true}  (Gamepad1 connects: `connect_pad`)
 //!
 //! Handlers run deferred like the engine's signals, in firing order; the deferred queue is flushed
 //! after every event (measured: a FocusLost handler for a click sees the click's input still in
@@ -92,7 +93,7 @@ names!(
     ResetScrollVelocity, ClearInertialScrolling, CaptureFocus, ReleaseFocus, IsFocused,
     BindAction, BindActionAtPriority, UnbindAction, UnbindAllActions, SetTitle, SetPosition, SetImage, SetDescription,
     GetBoundActionInfo, GetAllBoundActionInfo, Select, Selectable, SelectionOrder, PreferredInput,
-    IsGamepadButtonDown, GetGamepadConnected, GetImageForKeyCode, MouseIcon, MouseIconEnabled,
+    IsGamepadButtonDown, GetGamepadConnected, GetConnectedGamepads, GamepadConnected, GetImageForKeyCode, MouseIcon, MouseIconEnabled,
     MinDragAngle, MaxDragAngle, DragRotation, TouchStarted, TouchMoved, TouchEnded, AutomaticSize,
     SelectionChanged, GuiNavigationEnabled, AutoSelectGuiEnabled, ElasticBehavior, GetButton, TouchControlsEnabled,
     ModalEnabled, TouchTap, TouchLongPress, TouchPan, TouchPinch, TouchRotate, TouchSwipe, TouchDrag,
@@ -390,6 +391,8 @@ pub struct Input {
     /// True if a mouse button went down since the last `clear_frame_click`, so zero-hold `click`
     /// actions still register a pressed state on the frame they occur (`r-interface sequence --cursor`).
     clicked_this_frame: Cell<bool>,
+    /// Whether Gamepad1 is connected: from the start with --device gamepad, else from a `pad` connect (`connect_pad`)
+    pad_connected: Cell<bool>,
     /// The thumbsticks (Thumbstick1, Thumbstick2): position, and whether a push may move the selection (`stick`)
     sticks: Cell<[(f32, f32, bool); 2]>,
     /// The gamepad's buttons and sticks since the last input step, one slot per input object in the order each first came:
@@ -714,6 +717,7 @@ impl Input {
             touch_shown: Cell::new(true),
             keyboard_used: Cell::new(false),
             clicked_this_frame: Cell::new(false),
+            pad_connected: Cell::new(false),
             sticks: Cell::new([(0.0, 0.0, true); 2]),
             pad: RefCell::default(),
             pointer_actions: RefCell::default(),
@@ -927,7 +931,8 @@ impl Cx<'_> {
     /// turns KeyboardAndMouse at the first key (its changed signal right after LastInputTypeChanged, before the key's other
     /// events; on a touch device the core script's touch buttons hide with it) and stays so: later touches leave it (a
     /// touch-and-keyboard client's touch before any key turned it Touch, none after; a desktop client's never), as do mouse
-    /// buttons, the wheel, text input and a pad's buttons. A pad's connection turns it Gamepad (r-interface connects none mid-run).
+    /// buttons, the wheel, text input and a pad's buttons. A pad's connection turns it Gamepad (not modelled: `connect_pad`
+    /// leaves it).
     fn keyboard_used(&self) -> LuaResult<()> {
         if self.i.keyboard_used.replace(true) {
             return Ok(());
@@ -2770,6 +2775,16 @@ fn stick_axes(event: &Json) -> (f32, f32) {
     (axis("x"), axis("y"))
 }
 
+/// A `pad` event's connect: Gamepad1 connects, as VirtualInputManager:HandleGamepadConnect(0) connects it in a 0.747 client
+/// (measured, r-interface play's Input/gamepad, two takes): UserInputService.GamepadConnected fires with Gamepad1, GetGamepadConnected
+/// and GetConnectedGamepads report it from then on, and GetLastInputType stays as it was. A pad already connected fires nothing.
+fn connect_pad(cx: &Cx, event: &Json) {
+    if event.get("connect") != Some(&Json::Bool(true)) || cx.i.pad_connected.replace(true) {
+        return;
+    }
+    cx.fire_uis(cx.i.n.GamepadConnected, vec![cx.item("UserInputType", "Gamepad1")]);
+}
+
 /// A gamepad's button (a `key` event of a Gamepad1 KeyCode) or stick, held for the frame's input step ([`take_pad`]), where a
 /// client takes the gamepad's input after the keyboard's and the mouse's (measured, U04 coalesce / coalesce2, two 0.747
 /// sessions: a D-pad press or a stick push sent in one frame with a key or a mouse move comes after them, whichever was sent
@@ -2966,6 +2981,7 @@ impl Input {
                     textbox::paste(&cx, event["text"].as_str().unwrap().as_bytes());
                 }
                 Some("stick") => stick(&cx, event)?,
+                Some("pad") => connect_pad(&cx, event),
                 _ => return Ok(false),
             }
             Ok(true)
@@ -3268,6 +3284,7 @@ pub fn install(engine: &Rc<Engine>) {
     if engine.options.profile.device.kind().name() == "gamepad" && !engine.options.edit_mode() {
         input.mouse.set(Mouse { x: -1.0, y: -1.0, processed_x: -1.0, processed_y: -1.0, ..Mouse::default() });
     }
+    input.pad_connected.set(engine.options.profile.device.kind().name() == "gamepad");
     *engine.input().borrow_mut() = Some(input.clone());
     if let Ok(state) = engine.state.try_borrow() {
         input.made.borrow_mut().note(state.dom.created(), state.sched.now);
@@ -3965,8 +3982,19 @@ fn install_behaviors(engine: &Rc<Engine>, input: &Rc<Input>) {
             let image = if connected && known { format!("rbxasset://textures/ui/Controls/XboxController/{file}@2x.png") } else { String::new() };
             Ok(values([LuaValue::String(lua.create_string(&image)?)]))
         }));
+        let i = input.clone();
         behaviors.add_method(uis, n.GetGamepadConnected, method(move |_, engine, _, args| {
-            Ok(values([LuaValue::Boolean(connected && enum_named(engine, args.get(1), "Gamepad1"))]))
+            Ok(values([LuaValue::Boolean(i.pad_connected.get() && enum_named(engine, args.get(1), "Gamepad1"))]))
+        }));
+        let i = input.clone();
+        behaviors.add_method(uis, n.GetConnectedGamepads, method(move |lua, engine, _, _| {
+            let table = lua.create_table()?;
+            if i.pad_connected.get()
+                && let Some(item) = engine.reflection.enum_item("UserInputType", "Gamepad1")
+            {
+                table.raw_push(enum_item_value(lua, engine, item)?)?;
+            }
+            Ok(values([LuaValue::Table(table)]))
         }));
         let i = input.clone();
         behaviors.add_method(uis, n.IsGamepadButtonDown, method(move |_, engine, _, args| {

@@ -9,6 +9,7 @@
 //   {t?, type:"drag", from: <point> (or <point> fields on the action), to: <point>, button?, finger?, steps?, duration?}
 //   {t?, type:"stick", x, y, stick?: 1|2}   a gamepad thumbstick's position, x and y from -1 to 1 (y up); 1 the left
 //   stick (default), 2 the right; it stays there until the next stick action of that stick, (0, 0) lets it go
+//   {t?, type:"pad", connect: true}   Gamepad1 connects (UserInputService.GamepadConnected), as a gamepad plugged in mid-run
 //   finger: 0-9 (default 0), a touch device's finger (--device touch); other devices ignore it
 //   client: any action's, a user id (a whole number): the client of a loopback run it goes to, a --client-profile
 //   roster's player (native/src/engine/roster.rs); without it, the first client
@@ -19,7 +20,7 @@ import path from "node:path";
 
 export class UsageError extends Error {}
 
-export const ACTION_TYPES = ["move", "down", "up", "wheel", "leave", "key", "text", "paste", "click", "drag", "stick"];
+export const ACTION_TYPES = ["move", "down", "up", "wheel", "leave", "key", "text", "paste", "click", "drag", "stick", "pad"];
 
 const describe = value => value === null ? "null" : Array.isArray(value) ? "a list" : typeof value === "object" ? "an object"
 	: typeof value === "boolean" ? "a boolean" : typeof value === "number" ? "a number" : "a string";
@@ -160,6 +161,9 @@ function check(action) {
 			break;
 		case "stick":
 			checkStick(action);
+			break;
+		case "pad":
+			if (action.connect !== true) throw new Error("pad: needs `connect` true");
 			break;
 		case "click": {
 			if (!pointFields(action, "click")) throw new Error("click: needs `node` (or `target`) or x, y");

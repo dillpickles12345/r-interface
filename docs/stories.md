@@ -83,6 +83,7 @@ Pass a JSON array (inline or file path) of input events scheduled at `t` seconds
 | `click` | Point, `button`, `finger`, `hold` (seconds between down and up) |
 | `drag` | `from` and `to` points, `button`, `finger`, `steps` (default `10`), `duration` (default `0.25` s) |
 | `stick` | `x`, `y` (each from `-1` to `1`, `y` up), `stick` `1` (left, default) / `2` (right): a gamepad thumbstick moves there and stays until the next `stick` action of that stick; `(0, 0)` lets it go |
+| `pad` | `connect` `true`: `Gamepad1` connects, as a gamepad plugged in mid-run (`UserInputService.GamepadConnected`; `--device gamepad` starts with it connected) |
 | `wheel` | Point (default: current pointer), `notches` (`+1` = away from user) or `dy` (`100` px per notch) |
 | `leave` | Pointer exits the viewport |
 | `key` | `key` (`Enum.KeyCode` name), `down` (default `true`), `shift`, `ctrl`, `alt` |
